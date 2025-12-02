@@ -99,6 +99,144 @@ def test_generate_monthly_report(sample_transactions, db_session):
     assert abs(category_stats["购物"]["expense_percentage"] - 57.14285714285714) < 1e-9  # 2000/3500*100
 
 
+def test_generate_daily_report(db_session, sample_transactions):
+    """测试生成日度报表"""
+    report_data = ReportService.generate_report(db_session, time_type="daily")
+    
+    # 验证报表结构
+    assert "total_income" in report_data
+    assert "total_expense" in report_data
+    assert "balance" in report_data
+    assert "transaction_count" in report_data
+    assert "category_stats" in report_data
+    assert "time_type" in report_data
+    assert "start_date" in report_data
+    assert "end_date" in report_data
+    assert "has_data" in report_data
+
+
+def test_generate_weekly_report(db_session, sample_transactions):
+    """测试生成周度报表"""
+    report_data = ReportService.generate_report(db_session, time_type="weekly")
+    
+    # 验证报表结构
+    assert "total_income" in report_data
+    assert "total_expense" in report_data
+    assert "balance" in report_data
+    assert "transaction_count" in report_data
+    assert "category_stats" in report_data
+    assert "time_type" in report_data
+    assert "start_date" in report_data
+    assert "end_date" in report_data
+    assert "has_data" in report_data
+
+
+def test_generate_quarterly_report(db_session, sample_transactions):
+    """测试生成季度报表"""
+    report_data = ReportService.generate_report(db_session, time_type="quarterly")
+    
+    # 验证报表结构
+    assert "total_income" in report_data
+    assert "total_expense" in report_data
+    assert "balance" in report_data
+    assert "transaction_count" in report_data
+    assert "category_stats" in report_data
+    assert "time_type" in report_data
+    assert "start_date" in report_data
+    assert "end_date" in report_data
+    assert "has_data" in report_data
+
+
+def test_generate_custom_report(db_session, sample_transactions):
+    """测试生成自定义区间报表"""
+    report_data = ReportService.generate_report(
+        db_session, time_type="custom", start_date="2023-11-01", end_date="2023-11-30"
+    )
+    
+    # 验证报表结构
+    assert "total_income" in report_data
+    assert "total_expense" in report_data
+    assert "balance" in report_data
+    assert "transaction_count" in report_data
+    assert "category_stats" in report_data
+    assert "time_type" in report_data
+    assert "start_date" in report_data
+    assert "end_date" in report_data
+    assert "has_data" in report_data
+    
+    # 验证数据内容
+    assert report_data["total_income"] == 4500.0
+    assert report_data["total_expense"] == 0.0
+    assert report_data["balance"] == 4500.0
+    assert report_data["transaction_count"] == 1
+
+
+def test_generate_report_with_category_filter(db_session, sample_transactions):
+    """测试带分类筛选的报表"""
+    report_data = ReportService.generate_report(
+        db_session, time_type="custom", start_date="2023-12-01", end_date="2023-12-31",
+        categories=["工资", "餐饮"]
+    )
+    
+    # 验证分类筛选效果
+    assert len(report_data["category_stats"]) == 2
+    assert "工资" in report_data["category_stats"]
+    assert "餐饮" in report_data["category_stats"]
+    assert "奖金" not in report_data["category_stats"]
+
+
+def test_generate_report_with_custom_fields(db_session, sample_transactions):
+    """测试带自定义字段的报表"""
+    report_data = ReportService.generate_report(
+        db_session, time_type="custom", start_date="2023-12-01", end_date="2023-12-31",
+        fields=["amount", "category", "date"]
+    )
+    
+    # 验证自定义字段
+    assert "custom_data" in report_data
+    assert len(report_data["custom_data"]) > 0
+    assert all("amount" in item for item in report_data["custom_data"])
+    assert all("category" in item for item in report_data["custom_data"])
+    assert all("date" in item for item in report_data["custom_data"])
+
+
+def test_calculate_chain_ratio(db_session, sample_transactions):
+    """测试环比计算"""
+    # 生成基础报表
+    report_data = ReportService.generate_report(
+        db_session, time_type="custom", start_date="2023-12-01", end_date="2023-12-31"
+    )
+    
+    # 计算环比
+    chain_data = ReportService.calculate_chain_ratio(db_session, report_data)
+    
+    # 验证环比数据结构
+    assert "chain_ratio" in chain_data
+    assert "income_ratio" in chain_data["chain_ratio"]
+    assert "expense_ratio" in chain_data["chain_ratio"]
+    assert "balance_ratio" in chain_data["chain_ratio"]
+    assert "category_ratios" in chain_data["chain_ratio"]
+
+
+def test_format_report_with_chain_ratio(db_session, sample_transactions):
+    """测试带环比数据的报表格式化"""
+    # 生成带环比的报表
+    report_data = ReportService.generate_report(
+        db_session, time_type="custom", start_date="2023-12-01", end_date="2023-12-31"
+    )
+    report_data = ReportService.calculate_chain_ratio(db_session, report_data)
+    
+    # 格式化报表
+    formatted_text = ReportService.format_report(report_data, "text")
+    formatted_markdown = ReportService.format_report(report_data, "markdown")
+    
+    # 验证格式化输出包含环比信息
+    assert "环比" in formatted_text
+    assert "环比" in formatted_markdown
+    assert "总收入" in formatted_text
+    assert "总支出" in formatted_text
+
+
 def test_generate_monthly_report_no_data(db_session):
     """测试生成无数据的月度报表"""
     report_data = ReportService.generate_monthly_report(db_session, "2023-10")
@@ -144,6 +282,18 @@ def test_generate_monthly_report_invalid_month(db_session):
         ReportService.generate_monthly_report(db_session, "2023/12")
 
 
+def test_generate_report_invalid_time_type(db_session):
+    """测试无效的时间类型"""
+    with pytest.raises(ValueError, match="无效的时间维度"):
+        ReportService.generate_report(db_session, time_type="invalid")
+
+
+def test_generate_report_missing_dates(db_session):
+    """测试自定义报表缺少日期参数"""
+    with pytest.raises(ValueError, match="自定义区间需要同时指定开始日期和结束日期"):
+        ReportService.generate_report(db_session, time_type="custom")
+
+
 def test_format_report_text(sample_transactions, db_session):
     """测试文本格式报表"""
     report_data = ReportService.generate_monthly_report(db_session, "2023-12")
@@ -177,7 +327,7 @@ def test_format_report_no_data_text(db_session):
     report_data = ReportService.generate_monthly_report(db_session, "2023-10")
     text_report = ReportService.format_report(report_data, "text")
     
-    assert "2023-10 月度收支报表" in text_report
+    assert "收支报表" in text_report
     assert "暂无数据" in text_report
 
 
@@ -186,5 +336,5 @@ def test_format_report_no_data_markdown(db_session):
     report_data = ReportService.generate_monthly_report(db_session, "2023-10")
     markdown_report = ReportService.format_report(report_data, "markdown")
     
-    assert "# 2023-10 月度收支报表" in markdown_report
+    assert "# 收支报表" in markdown_report
     assert "暂无数据" in markdown_report
